@@ -1,6 +1,0 @@
-true: short_paths, debug
-
-"lib": include
-"test": include
-
-<test/*.*>: open_print_code

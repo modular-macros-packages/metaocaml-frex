@@ -1,8 +1,9 @@
-module S : Aux.Sig with module Ops := Algebra.Cgroup_ops
+module S = Aux_cgroup
 
-module Coproduct_cgroup (A : S.Algebra) (B : S.Algebra) :
+module Coproduct_cgroup [A : S.Algebra] [B : S.Algebra] :
   S.COPRODUCT with module A.T = A.T and module B.T = B.T
 
-module PS_commutative_group (A : Algebra.CGROUP)
-    (C : Algebra.CGROUP with type t = A.t code) :
+module PS_commutative_group [A : Algebra.CGROUP]
+    [C : Algebra.CGROUP with type t = A.t expr]
+    [L : S.LIFT with type t = A.t] :
   S.PS with type A.T.t = A.t

@@ -2,33 +2,33 @@ open Algebra
 open Aux
 open Commutative_rings
 
-module Dot (A : Make(Cring_ops).Algebra) =
+module Dot [A : S.Algebra] =
 struct
-  let (<|*|>)  xs ys =
-    A.Op.(
-      List.fold_right2
-        (fun x y a ->
-           (x <*> y) <+> a
-        )
-        xs ys zero
-    )
+  macro (<|*|>) : A.T.t list -> A.T.t list -> A.T.t = fun xs ys ->
+    List.fold_right2
+      (fun x y a -> A.Op.(<+>) (A.Op.(<*>) x y) a)
+      xs ys (A.Op.zero ())
 end
 
-let rec (--) a b =
+macro rec (--) : int -> int -> int list = fun a b ->
   if b < a
   then []
-  else a :: ((a+1) -- b)
+  else a :: ((a + 1) -- b)
 
-module PS_Int = PS_csr (Int) (Int_code)
+module Int_lift = struct
+  type t = int
+  macro lift : t -> t expr = fun n -> Expr.int n
+end
 
+module P0 = PS_csr[Int]
+module P1 = P0[Int_code]
+module PS_Int = P1[Int_lift]
 
-let helper  = PS_Int.(
-           List.map
-             sta
-         )
-let xs = helper (1 -- 10000)
-let ys = xs
+module D = Dot[PS_Int]
+
+macro dot : unit -> int expr = fun () ->
+  let xs = List.map (fun n -> PS_Int.sta n) (1 -- 10000) in
+  PS_Int.cd (D.(<|*|>) xs xs)
 
 let main =
-  let module D = Dot(PS_Int) in
-    Printf.printf "%d\n" (Runcode.run @@ PS_Int.cd D.(xs <|*|> ys))
+  Printf.printf "%d\n" $(dot ())

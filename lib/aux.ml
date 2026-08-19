@@ -1,30 +1,32 @@
 open Algebra
 
+
 module type Setoid = sig
   include TYPE
-  val compare : t -> t -> int
+  macro compare : t -> t -> int
 end
 
 (** Some setoids *)
 type void = {elim_empty : 'a. 'a}
 module Zero  = struct
   type t = void
-  let compare _ _ = 0
-  let whatever {elim_empty} = elim_empty
+  macro compare : t -> t -> int = fun _ _ -> 0
+  macro whatever : 'a. void -> 'a = fun {elim_empty} -> elim_empty
 end
 
 module One = struct
   type t = unit
-  let compare _ _ = 0
+  macro compare : t -> t -> int = fun _ _ -> 0
 end
 
 module Two  = struct
   type t = bool
-  let compare x y = match x,y with
-                      false, false ->  0
-                    | false, true  -> -1
-                    | true , false ->  1
-                    | true , true  ->  0
+  macro compare : t -> t -> int = fun x y ->
+    match x,y with
+      false, false ->  0
+    | false, true  -> -1
+    | true , false ->  1
+    | true , true  ->  0
 end
 
 module type PARTIALLY_STATIC =
@@ -33,32 +35,40 @@ sig
      but the interface is otherwise the same. *)
   type t
   type sta
-  val sta : sta -> t
-  val dyn : sta code -> t
-  val cd : t -> sta code
+  macro sta : sta -> t
+  macro dyn : sta expr -> t
+  macro cd : t -> sta expr
 end
 
-type 'a var = Var of 'a code * int
+type 'a var = Var of 'a expr * int
 
-let var_counter = ref 0
+macro fresh_stamp : unit -> int = fun () ->
+  match
+    (Obj.magic
+       (CamlinternalQuote.Identifier.rename
+          (Obj.magic (CamlinternalLam.Ident.Local { name = "v"; stamp = 0 })))
+     : CamlinternalLam.Ident.t)
+  with
+  | CamlinternalLam.Ident.Local { stamp; _ } -> stamp
+  | _ -> assert false
 
-let var : 'a. 'a code -> 'a var =
-  fun x -> incr var_counter; Var (x, !var_counter)
+macro var : 'a. 'a expr -> 'a var =
+  fun x -> Var (x, fresh_stamp ())
 
-let cd_of_var : 'a. 'a var -> 'a code =
+macro cd_of_var : 'a. 'a var -> 'a expr =
   fun (Var (c, _)) -> c
 
-(** Intended to represent variables, but can represent any code.
-    Isomorphic to A.t code, but also comparable. *)
 module Var (A: sig type t end) : Setoid with type t = A.t var =
 struct
   type t = A.t var
-  let compare (Var (_, l)) (Var (_, r)) = Stdlib.compare l r
+  macro compare : t -> t -> int =
+    fun (Var (_, l)) (Var (_, r)) -> Stdlib.compare l r
 end
 
 (** Bags *)
 
-let mergefn (+) k l r =
+macro mergefn : 'a 'k. ('a -> 'a -> 'a) -> 'k -> 'a option -> 'a option -> 'a option
+  = fun (+) _ l r ->
   match l, r with
     None, None -> None
   | Some v, None
@@ -66,216 +76,93 @@ let mergefn (+) k l r =
   | Some l, Some r ->
     Some (l + r)
 
-module Bag (A: Setoid) :
+module Bag [A: Setoid] :
 sig
-  include CMONOID with type t = int Map.Make(A).t
+  type t
+  macro zero : unit -> t
+  macro (<+>) : t -> t -> t
 
-  val (<*>) : int -> t -> t
-  val single : A.t -> t
-  val inv : t -> t
-  val fold : (A.t -> int -> 'a -> 'a) -> 'a -> t -> 'a
+  macro (<*>) : int -> t -> t
+  macro single : A.t -> t
+  macro inv : t -> t
+  macro fold : 'a. (A.t -> int -> 'a -> 'a) -> 'a -> t -> 'a
 
-  val compare : t -> t -> int
+  macro compare : t -> t -> int
 end =
 struct
-  module M = Map.Make(A)
-  type t = int M.t
-  let single v = M.singleton v 1
-  let zero = M.empty
-  let (<+>) = M.merge (mergefn (+))
-  let fold f empty t = M.fold f t empty
-  let inv = M.map (fun n -> -n)
+    type t = (A.t * int) list
 
-  let (<*>) n xs = M.map (fun k -> n * k) xs
+  macro zero : unit -> t = fun () -> []
+  macro single : A.t -> t = fun v -> [ (v, 1) ]
 
-  let compare = M.compare Stdlib.compare
+  macro (<+>) : t -> t -> t = fun l r ->
+    let rec merge l r =
+      match l, r with
+      | [], t | t, [] -> t
+      | (ka, na) :: la, (kb, nb) :: rb ->
+        let c = A.compare ka kb in
+        if c < 0 then (ka, na) :: merge la r
+        else if c > 0 then (kb, nb) :: merge l rb
+        else (ka, na + nb) :: merge la rb
+    in
+    merge l r
+
+  macro fold : 'a. (A.t -> int -> 'a -> 'a) -> 'a -> t -> 'a =
+    fun f empty t -> List.fold_left (fun acc (k, n) -> f k n acc) empty t
+
+  macro inv : t -> t = fun t -> List.map (fun (k, n) -> (k, -n)) t
+
+  macro (<*>) : int -> t -> t =
+    fun n xs -> List.map (fun (k, m) -> (k, n * m)) xs
+
+  macro compare : t -> t -> int = fun l r ->
+    let rec go l r =
+      match l, r with
+      | [], [] -> 0
+      | [], _ :: _ -> -1
+      | _ :: _, [] -> 1
+      | (ka, na) :: la, (kb, nb) :: rb ->
+        let c = A.compare ka kb in
+        if c <> 0 then c
+        else
+          let c = Stdlib.compare na nb in
+          if c <> 0 then c else go la rb
+    in
+    go l r
 end
 
 module Int =
 struct
   type t = int
-  let compare = Stdlib.compare
+  macro compare : t -> t -> int = fun x y -> Stdlib.compare x y
 
-  let (<+>) = ( + )
-  let (<*>) = ( * )
+  macro (<+>) : t -> t -> t = fun x y -> x + y
+  macro (<*>) : t -> t -> t = fun x y -> x * y
 
-  let neg x = -x
+  macro neg : t -> t = fun x -> -x
 
-  let zero = 0
-  let unit = 1
+  macro zero : unit -> t = fun () -> 0
+  macro unit : unit -> t = fun () -> 1
 end
 
-module Code (X : Setoid) : TYPE with type t = X.t code =
+module Code [X : Setoid] : TYPE with type t = X.t expr =
 struct
-  type t = X.t code
+  type t = X.t expr
 end
 
 module Int_code =
 struct
-  type t = int code
-  let (<+>) x y = .< .~x + .~y >.
-  let (<*>) x y = .< .~x * .~y >.
-  let zero = .< 0 >.
-  let unit = .< 1 >.
-  let neg x = .< - .~x >.
+  type t = int expr
+  macro (<+>) : t -> t -> t = fun x y -> << $x + $y >>
+  macro (<*>) : t -> t -> t = fun x y -> << $x * $y >>
+  macro zero : unit -> t = fun () -> << 0 >>
+  macro unit : unit -> t = fun () -> << 1 >>
+  macro neg : t -> t = fun x -> << - $x >>
 end
 
 
-module type Sig = sig
-  module Ops (X: TYPE) : sig module type OP end
-
-  module type Algebra = sig
-    module T : TYPE
-    module Op : Ops(T).OP
-  end
-
-  module type PRES = sig
-    module Free(X : Setoid) : sig
-      module Alg : Algebra
-      val var : X.t -> Alg.T.t
-    end
-
-    module Bind(X : Setoid) (C : Algebra) : sig
-      val (>>=) : Free(X).Alg.T.t -> (X.t -> C.T.t) -> C.T.t
-    end
-  end
-
-  module type Free_extension = sig
-    module A : Algebra
-
-    module PS(X : Setoid) : sig
-      module Alg : Algebra
-      val var : X.t -> Alg.T.t
-      val sta : A.T.t -> Alg.T.t
-
-      module Eva (C : Algebra) : sig
-        val eva : (A.T.t -> C.T.t) -> (X.t -> C.T.t) -> Alg.T.t -> C.T.t
-      end
-    end
-  end
-
-  (** Coproducts *)
-  module type COPRODUCT = sig
-    module T : Algebra
-    module A : Algebra
-    module B : Algebra
-
-    val inl : A.T.t -> T.T.t
-    val inr : B.T.t -> T.T.t
-
-    module Eva (C: Algebra) : sig
-      val eva : (A.T.t -> C.T.t) -> (B.T.t -> C.T.t) -> T.T.t -> C.T.t
-    end
-  end
-
-  module Free_ext_from_coprod (Pres : PRES) (A : Algebra)
-      (C : functor (X : Setoid) ->
-          COPRODUCT with module A.T = A.T
-                     and module B.T = Pres.Free(X).Alg.T)
-    : Free_extension with module A.T = A.T 
-
-  module type PS = sig
-    module A : Algebra
-    include Algebra
-    val var : A.T.t var -> T.t
-    val sta : A.T.t -> T.t
-    val cd : T.t -> A.T.t code
-    module Eva (C : Algebra) :
-    sig val eva : (A.T.t -> C.T.t) -> (A.T.t var -> C.T.t) -> T.t -> C.T.t end
-  end
-
-  module PS(Ext   : Free_extension)
-           (Defer : Algebra with type T.t = Ext.A.T.t code) :
-    PS with module A.T = Ext.A.T
+module type LIFT = sig
+  type t
+  macro lift : t -> t expr
 end
 
-
-module Make (Ops : functor (X: TYPE) -> sig module type OP end) =
-struct
-  module type Algebra = sig
-    module T : TYPE
-    module Op : Ops(T).OP
-  end
-
-  module type PRES = sig
-    module Free(X : Setoid) : sig
-      module Alg : Algebra
-      val var : X.t -> Alg.T.t
-    end
-
-    module Bind(X : Setoid) (C : Algebra) : sig
-      val (>>=) : Free(X).Alg.T.t -> (X.t -> C.T.t) -> C.T.t
-    end
-  end
-
-  module type Free_extension = sig
-    module A : Algebra
-
-    module PS(X : Setoid) : sig
-      module Alg : Algebra
-      val var : X.t -> Alg.T.t
-      val sta : A.T.t -> Alg.T.t
-
-      module Eva (C : Algebra) : sig
-        val eva : (A.T.t -> C.T.t) -> (X.t -> C.T.t) -> Alg.T.t -> C.T.t
-      end
-    end
-  end
-
-  (** Coproducts *)
-  module type COPRODUCT = sig
-    module T : Algebra
-    module A : Algebra
-    module B : Algebra
-
-    val inl : A.T.t -> T.T.t
-    val inr : B.T.t -> T.T.t
-
-    module Eva (C: Algebra) : sig
-      val eva : (A.T.t -> C.T.t) -> (B.T.t -> C.T.t) -> T.T.t -> C.T.t
-    end
-  end
-
-  module Free_ext_from_coprod (Pres : PRES) (A : Algebra)
-      (C : functor (X : Setoid) ->
-          COPRODUCT with module A.T = A.T
-                     and module B.T = Pres.Free(X).Alg.T)
-    : Free_extension with module A.T = A.T =
-  struct
-    module A = A
-
-    module PS(X : Setoid) = struct
-      module CX = C(X)
-      module Alg = CX.T
-
-      let sta = CX.inl
-      let var x = let module FX = Pres.Free(X) in CX.inr (FX.var x)
-
-      module Eva (D : Algebra) = struct
-        let eva h e c =
-          let module Eva = CX.Eva(D) in
-          let module Bind= Pres.Bind(X)(D) in
-          Eva.eva h Bind.(fun xs -> xs >>= e) c
-      end
-    end
-  end
-
-  module type PS = sig
-    module A : Algebra
-    include Algebra
-    val var : A.T.t var -> T.t
-    val sta : A.T.t -> T.t
-    val cd : T.t -> A.T.t code
-    module Eva (C : Algebra) :
-    sig val eva : (A.T.t -> C.T.t) -> (A.T.t var -> C.T.t) -> T.t -> C.T.t end
-  end
-
-  module PS(Ext   : Free_extension)
-           (Defer : Algebra with type T.t = Ext.A.T.t code) = struct
-    module A = Ext.A
-    include Ext.PS(Var(Ext.A.T))
-    include Alg
-    module CodeEva = Eva(Defer)
-    let cd = CodeEva.eva (fun a -> .< a >.) cd_of_var
-  end
-end
