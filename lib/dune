@@ -1,0 +1,7 @@
+(library
+ (name frex)
+ (wrapped false)
+ ; monads.ml is a second formulation of the library built on applicative
+ ; type paths through abstract presentations (Pres.Free(X).t), which
+ ; template applications do not support; excluded pending a redesign.
+ (modules (:standard \ monads)))

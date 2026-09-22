@@ -1,0 +1,25 @@
+; examples.ml builds on monads.ml, which is excluded from the library
+; pending a redesign (see lib/dune).  printf_benchmark.ml is a series
+; of generated-code printing demos (print_code has no MacoCaml
+; counterpart) plus a commented-out Core_bench harness; it adds
+; nothing assertable beyond printf_example.ml.
+(executables
+ (names dot_product printf_example any_example)
+ (modules dot_product printf_example any_example)
+ (modes byte exe)
+ (libraries frex))
+
+(rule
+ (alias runtest)
+ (action
+  (run ./dot_product.exe)))
+
+(rule
+ (alias runtest)
+ (action
+  (run ./printf_example.exe)))
+
+(rule
+ (alias runtest)
+ (action
+  (run ./any_example.exe)))

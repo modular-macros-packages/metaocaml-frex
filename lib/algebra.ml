@@ -1,3 +1,4 @@
+
 (** Sets *)
 module type TYPE = sig
   type t
@@ -12,8 +13,8 @@ end
 module type CMONOID =
 sig
   type t
-  val zero : t
-  val (<+>) : t -> t -> t
+  $gen zero : unit -> t
+  $gen (<+>) : t -> t -> t
 end
 
 module Cmonoid_ops (T: TYPE) =
@@ -24,8 +25,8 @@ end
 (** Monoids *)
 module type MONOID = sig
   type t
-  val unit : t
-  val (<*>) : t -> t -> t
+  $gen unit : unit -> t
+  $gen (<*>) : t -> t -> t
 end
 
 module Monoid_ops (T: TYPE) =
@@ -38,7 +39,7 @@ module type CRING =
 sig
   include CMONOID
   include MONOID with type t := t
-  val neg : t -> t
+  $gen neg : t -> t
 end
 
 module Cring_ops (T: TYPE) =
@@ -50,7 +51,7 @@ end
 module type CGROUP =
 sig
   include CMONOID
-  val inv : t -> t
+  $gen inv : t -> t
 end
 
 module Cgroup_ops (T: TYPE) =

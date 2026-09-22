@@ -1,0 +1,3 @@
+(lang dune 3.24)
+(using macocaml 0.1)
+(name frex)

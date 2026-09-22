@@ -1,17 +1,17 @@
-module S : Aux.Sig with module Ops := Algebra.Cring_ops
+module S = Aux_cring
 
-module Free_commutative_ring (X : Aux.Setoid) :
+module Free_commutative_ring [X : Aux.Setoid] :
 sig
   include Algebra.CRING
-  val var : X.t -> t
-  val scalar : int -> t
-  module Eva (B : Algebra.CRING) :
-  sig val eva : (int -> B.t) -> (X.t -> B.t) -> t -> B.t end
+  $gen var : X.t -> t
+  $gen scalar : int -> t
+  module Eva [B : Algebra.CRING] :
+  sig $gen eva : (int -> B.t) -> (X.t -> B.t) -> t -> B.t end
 end
 
-module Coproduct_cring_free_cring (A : S.Algebra) (X : Aux.Setoid) :
+module Coproduct_cring_free_cring [A : S.Algebra] [X : Aux.Setoid] :
   S.COPRODUCT with module A.T = A.T
 
-module PS_csr (A : Algebra.CRING) (C: Algebra.CRING with type t = A.t code) :
+module PS_csr [A : Algebra.CRING] [C : Algebra.CRING with type t = A.t expr]
+    [L : S.LIFT with type t = A.t] :
   S.PS with type A.T.t = A.t
-
