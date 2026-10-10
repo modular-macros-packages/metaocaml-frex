@@ -1,6 +1,0 @@
-version = "0.1.1"
-description = "Partially static data as free extension of algebras"
-requires = ""
-archive(byte) = "ps.cma"
-archive(native) = "ps.cmxa"
-exists_if = "ps.cma"

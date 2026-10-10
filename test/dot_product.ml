@@ -2,9 +2,9 @@ open Algebra
 open Aux
 open Commutative_rings
 
-module Dot (A : Make(Cring_ops).Algebra) =
+module Dot $(A : S.Algebra) =
 struct
-  let (<|*|>)  xs ys =
+  $let (<|*|>) : A.T.t list -> A.T.t list -> A.T.t = fun xs ys ->
     A.Op.(
       List.fold_right2
         (fun x y a ->
@@ -14,21 +14,28 @@ struct
     )
 end
 
-let rec (--) a b =
+$let rec (--) : int -> int -> int list = fun a b ->
   if b < a
   then []
-  else a :: ((a+1) -- b)
+  else a :: ((a + 1) -- b)
 
-module PS_Int = PS_csr (Int) (Int_code)
+module Int_lift = struct
+  type t = int
+  $let lift : t -> t expr = fun n -> Expr.int n
+end
 
+module P0 = PS_csr$(Int)
+module P1 = P0$(Int_code)
+module PS_Int = P1$(Int_lift)
 
-let helper  = PS_Int.(
+$let helper : int list -> PS_Int.T.t list = PS_Int.(
            List.map
              sta
          )
-let xs = helper (1 -- 10000)
-let ys = xs
+$let xs : PS_Int.T.t list = helper (1 -- 10000)
+$let ys : PS_Int.T.t list = xs
+
+module D = Dot$(PS_Int)
 
 let main =
-  let module D = Dot(PS_Int) in
-    Printf.printf "%d\n" (Runcode.run @@ PS_Int.cd D.(xs <|*|> ys))
+  Printf.printf "%d\n" $(PS_Int.cd D.(xs <|*|> ys))

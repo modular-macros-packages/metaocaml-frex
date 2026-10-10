@@ -1,0 +1,33 @@
+; examples.ml is an upstream sketch that never compiled: it seals a
+; module with a CSEMIRING signature nothing defines, and constrains
+; a PRES with `module Free = Bag` (Bag has no var) and uses a
+; Pres.Var member PRES does not have; upstream's Makefile leaves it
+; out of its tests too.  printf_benchmark.ml is a series of
+; generated-code printing demos (print_code has no MacoCaml
+; counterpart) plus a commented-out Core_bench harness; it adds
+; nothing assertable beyond printf_example.ml.
+(executables
+ (names dot_product printf_example any_example monads_example)
+ (modules dot_product printf_example any_example monads_example)
+ (modes byte exe)
+ (libraries frex))
+
+(rule
+ (alias runtest)
+ (action
+  (run ./dot_product.exe)))
+
+(rule
+ (alias runtest)
+ (action
+  (run ./printf_example.exe)))
+
+(rule
+ (alias runtest)
+ (action
+  (run ./any_example.exe)))
+
+(rule
+ (alias runtest)
+ (action
+  (run ./monads_example.exe)))
