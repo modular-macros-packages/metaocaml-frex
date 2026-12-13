@@ -14,43 +14,45 @@ open Algebra
 (** Commutative monoid ⟨∧, ⊤⟩ ... *)
 module Band : CMONOID with type t = bool =
 struct type t = bool
-       let (<+>) x y = x && y
-       let zero = true
+       $let (<+>) : t -> t -> t = fun x y -> x && y
+       $let zero : t = true
  end
 (** ... and the dynamic version ... *)
-module Band_code : CMONOID with type t = bool code =
-struct type t = bool code
-       let (<+>) x y = .< .~x && .~y >.
-       let zero = .< true >.
+module Band_code : CMONOID with type t = bool expr =
+struct type t = bool expr
+       $let (<+>) : t -> t -> t = fun x y -> << $x && $y >>
+       $let zero : t = << true >>
+end
+module Bool_lift = struct
+  type t = bool
+  $let lift : t -> t expr = fun b -> Expr.bool b
 end
 (** ... and the partially-static version *)
-module Ps_band =
-  Commutative_monoids.PS_commutative_monoid(Band)(Band_code)
+module Ps_band = Commutative_monoids.PS_commutative_monoid$(Band)$(Band_code)$(Bool_lift)
 
 (** Commutative monoid ⟨∨, ⊥⟩ ... *)
 module Bor : CMONOID with type t = bool =
 struct type t = bool
-       let (<+>) x y = x || y
-       let zero = false
+       $let (<+>) : t -> t -> t = fun x y -> x || y
+       $let zero : t = false
 end
 (** ... and the dynamic version ... *)
-module Bor_code : CMONOID with type t = bool code =
-struct type t = bool code
-       let (<+>) x y = .< .~x || .~y >.
-       let zero = .< false >.
+module Bor_code : CMONOID with type t = bool expr =
+struct type t = bool expr
+       $let (<+>) : t -> t -> t = fun x y -> << $x || $y >>
+       $let zero : t = << false >>
 end
 (** ... and the partially-static version *)
-module Ps_bor =
-  Commutative_monoids.PS_commutative_monoid(Bor)(Bor_code)
+module Ps_bor = Commutative_monoids.PS_commutative_monoid$(Bor)$(Bor_code)$(Bool_lift)
 
 
 (** Functor that forgets commutativity.  (This belongs elsewhere) *)
-module Monoid_of_cmonoid(C:CMONOID) (* : MONOID with type t = C.t *) =
-struct 
+module Monoid_of_cmonoid $(C : CMONOID) (* : MONOID with type t = C.t *) =
+struct
   module T = struct type t = C.t end
   module Op = struct
-    let (<*>) = C.(<+>)
-    let unit = C.zero
+    $let (<*>) : T.t -> T.t -> T.t = fun x y -> C.(<+>) x y
+    $let unit : T.t = C.zero
   end
 end
 
@@ -58,14 +60,18 @@ end
 module IntListMonoid = Monoids.Free_monoid(struct type t = int end)
 module IntListCodeMonoid =
 struct
-  type t = IntListMonoid.t code
-  let unit = .< [] >.
-  let (<*>) x y = .< .~x @ .~y >.
+  type t = int list expr
+  $let unit : t = << [] >>
+  $let (<*>) : t -> t -> t = fun x y -> << $x @ $y >>
 end
-module Ps_intlist = Monoids.PS_monoid(IntListMonoid)(IntListCodeMonoid)
-    
+module IntList_lift = struct
+  type t = int list
+  $let lift : t -> t expr = fun l -> Expr.list (List.map (fun n -> Expr.int n) l)
+end
+module Ps_intlist = Monoids.PS_monoid$(IntListMonoid)$(IntListCodeMonoid)$(IntList_lift)
+
 (** The cotuple module that eliminates to partially-static ⟨∧, ⊤⟩ *)
-module C1 = Ps_intlist.Eva(Monoid_of_cmonoid(
+module C1 = Ps_intlist.Eva$(Monoid_of_cmonoid$(
     struct
       type t = Ps_band.T.t
       include Ps_band.Op
@@ -78,14 +84,15 @@ module C1 = Ps_intlist.Eva(Monoid_of_cmonoid(
     However, note that this currently does too much work, since && isn't lazy.
     Perhaps we can use explicit laziness to make it more efficient.
 *)
-let for_all_ps : (int -> bool) * (int -> bool) code -> Ps_intlist.T.t -> Ps_band.T.t
-  = fun (p, p') ->
+$let for_all_ps : (int -> bool) * ((int -> bool) expr) -> Ps_intlist.T.t -> Ps_band.T.t
+  = fun (p, p') l ->
     C1.eva
-      (fun l -> Ps_band.sta (List.for_all p l))
-      (fun l -> Ps_band.var (Aux.var .< List.for_all .~p' .~(Aux.cd_of_var l) >.))
-                       
+      (fun sl -> Ps_band.sta (List.for_all p sl))
+      (fun v -> Ps_band.var (Aux.var << List.for_all $p' $(Aux.cd_of_var v) >>))
+      l
+
 (** The cotuple module that eliminates to partially-static ⟨∨, ⊥⟩ *)
-module C2 = Ps_intlist.Eva(Monoid_of_cmonoid(
+module C2 = Ps_intlist.Eva$(Monoid_of_cmonoid$(
     struct
       type t = Ps_bor.T.t
       include Ps_bor.Op
@@ -98,8 +105,25 @@ module C2 = Ps_intlist.Eva(Monoid_of_cmonoid(
     However, note that this currently does too much work, since || isn't lazy.
     Perhaps we can use explicit laziness to make it more efficient.
 *)
-let exists_ps : (int -> bool) * (int -> bool) code -> Ps_intlist.T.t -> Ps_bor.T.t
-  = fun (p, p') ->
+$let exists_ps : (int -> bool) * ((int -> bool) expr) -> Ps_intlist.T.t -> Ps_bor.T.t
+  = fun (p, p') l ->
     C2.eva
-      (fun l -> Ps_bor.sta (List.exists p l))
-      (fun l -> Ps_bor.var (Aux.var .< List.exists .~p' .~(Aux.cd_of_var l) >.))
+      (fun sl -> Ps_bor.sta (List.exists p sl))
+      (fun v -> Ps_bor.var (Aux.var << List.exists $p' $(Aux.cd_of_var v) >>))
+      l
+
+$let check_all : unit -> bool expr = fun () ->
+  let l = Ps_intlist.Op.(<*>) (Ps_intlist.sta [1;2;3])
+            (Ps_intlist.var (Aux.var << [4;5] >>)) in
+  Ps_band.cd (for_all_ps ((fun x -> x > 0), << fun x -> x > 0 >>) l)
+
+$let check_any : unit -> bool expr = fun () ->
+  let l = Ps_intlist.Op.(<*>) (Ps_intlist.sta [1;2;3])
+            (Ps_intlist.var (Aux.var << [4;5] >>)) in
+  Ps_bor.cd (exists_ps ((fun x -> x > 4), << fun x -> x > 4 >>) l)
+
+let () = begin
+  assert ($( check_all () ));
+  assert ($( check_any () ));
+  print_endline "any_example: all assertions passed"
+end

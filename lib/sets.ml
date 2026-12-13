@@ -1,53 +1,53 @@
 open Algebra
 open Aux
 
-module S = Make(Type_ops)
+module S = Aux_set
 include S
 
-module Coproduct_set (A: Algebra) (B: Algebra) =
+module Coproduct_set (A : Algebra) (B : Algebra) =
 struct
   module A = A
   module B = B
+  type t' = Inl of A.T.t | Inr of B.T.t
   module T = struct
-    module T = struct type t = Inl of A.T.t | Inr of B.T.t end
+    module T = struct type t = t' end
     module Op = struct end
   end
-  module Eva (C: Algebra) =
+  $let inl : A.T.t -> T.T.t = fun x -> Inl x
+  $let inr : B.T.t -> T.T.t = fun y -> Inr y
+  module Eva $(C : Algebra) =
   struct
-    let eva f g = function
-      | T.T.Inl x -> f x
-      | T.T.Inr y -> g y
+    $let eva : (A.T.t -> C.T.t) -> (B.T.t -> C.T.t) -> T.T.t -> C.T.t =
+      fun f g x -> match x with Inl x -> f x | Inr y -> g y
   end
-  let inl x = T.T.Inl x
-  let inr y = T.T.Inr y
 end
 
 module Sets : PRES = struct
-  module Free (X : Setoid) =
+  module Free $(X : Setoid) =
   struct
     module Alg = struct
       module T = struct type t = X.t end
       module Op = struct end
     end
-    let var x = x
+    $let var : X.t -> Alg.T.t = fun x -> x
   end
 
-  module Bind(X : Setoid) (C : Algebra) =
+  module Bind $(X : Setoid) $(C : Algebra) =
   struct
-    type tx = Free(X).Alg.T.t
-    let (>>=) xs f = f xs
+    type tx = Free$(X).Alg.T.t
+    $let (>>=) : tx -> (X.t -> C.T.t) -> C.T.t = fun xs f -> f xs
   end
-  
 end
 
-module Split(M : TYPE) = struct module T = M module Op = M end
+module Split (M : TYPE) = struct module T = M module Op = M end
 
-module PS_set(A : TYPE)(C : TYPE with type t = A.t code) =
-  PS(Free_ext_from_coprod(Sets)(Split(A))
-       (functor (X : Setoid) ->
-        struct
-          module Z = Sets.Free(X)
-          include Coproduct_set(Split(A))(Z.Alg)
-          module Ops = Algebra.Type_ops
-        end))
-    (Split(C))
+module PS_set $(A : TYPE) $(C : TYPE with type t = A.t expr)
+    $(L : LIFT with type t = A.t) =
+  S.PS$(Free_ext_from_coprod$(Sets)$(Split(A))
+         $(functor $(X : Setoid) ->
+           struct
+             module Z = Sets.Free$(X)
+             include Coproduct_set(Split(A))(Z.Alg)
+           end))
+    $(Split(C))
+    $(L)
